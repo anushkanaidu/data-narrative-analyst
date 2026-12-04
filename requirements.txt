@@ -1,0 +1,7 @@
+groq
+duckdb
+pydantic>=2
+pandas
+python-dotenv
+streamlit
+pytest
