@@ -1,0 +1,21 @@
+id,dataset,question,type,expected_value,expected_label,reference_sql
+1,titanic,What percentage of passengers survived?,simple,38.3838,,SELECT AVG(survived)*100 FROM data
+2,titanic,What was the survival rate for female passengers?,filter,0.742,,SELECT AVG(survived) FROM data WHERE sex='female'
+3,titanic,"Which passenger class had the highest survival rate, and what was it?",group,0.6296,1|First,SELECT AVG(survived) r FROM data GROUP BY pclass ORDER BY r DESC LIMIT 1
+4,titanic,What was the average fare paid by first-class passengers?,filter,84.1547,,SELECT AVG(fare) FROM data WHERE pclass=1
+5,titanic,How many passengers embarked at Southampton?,count,644.0,,SELECT COUNT(*) FROM data WHERE embark_town='Southampton'
+6,titanic,What is the median age of passengers?,simple,28.0,,SELECT MEDIAN(age) FROM data
+7,titanic,How many passengers have a missing age?,nulls,177.0,,SELECT COUNT(*)-COUNT(age) FROM data
+8,tips,What is the average tip?,simple,2.9983,,SELECT AVG(tip) FROM data
+9,tips,Which day has the highest average tip?,group,3.2551,Sun,SELECT AVG(tip) a FROM data GROUP BY day ORDER BY a DESC LIMIT 1
+10,tips,"On average, what percentage of the total bill is the tip?",derived,16.0803,,SELECT AVG(tip/total_bill)*100 FROM data
+11,tips,What is the average tip for smokers?,filter,3.0087,,SELECT AVG(tip) FROM data WHERE smoker='Yes'
+12,tips,How many bills were paid at dinner?,count,176.0,,SELECT COUNT(*) FROM data WHERE time='Dinner'
+13,tips,What is the largest total bill?,simple,50.81,,SELECT MAX(total_bill) FROM data
+14,tips,What is the average party size on Saturday?,filter,2.5172,,SELECT AVG(size) FROM data WHERE day='Sat'
+15,penguins,Which species has the highest average body mass?,group,5076.0163,Gentoo,SELECT AVG(body_mass_g) a FROM data GROUP BY species ORDER BY a DESC LIMIT 1
+16,penguins,How many penguins live on Biscoe island?,count,168.0,,SELECT COUNT(*) FROM data WHERE island='Biscoe'
+17,penguins,What is the average flipper length of Adelie penguins?,filter,189.9536,,SELECT AVG(flipper_length_mm) FROM data WHERE species='Adelie'
+18,penguins,How many penguins have a missing sex value?,nulls,11.0,,SELECT COUNT(*)-COUNT(sex) FROM data
+19,penguins,What is the average bill length of male penguins?,filter,45.8548,,SELECT AVG(bill_length_mm) FROM data WHERE sex='MALE'
+20,penguins,What is the correlation between flipper length and body mass?,derived,0.8712,,"SELECT CORR(flipper_length_mm, body_mass_g) FROM data"
