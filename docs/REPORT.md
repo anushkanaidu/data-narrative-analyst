@@ -76,8 +76,8 @@ I calculated the expected answers myself using SQL and compared them with the sy
 | Summaries passing numerical validation | 19/20 (95%) |
 | Summaries passing both checks | 18/20 (90%) |
 | Unsupported numbers caught | 1 |
-| Average time per question | 6.4 seconds |
-| Total evaluation cost | $0.0051 |
+| Average time per question | 5.8 seconds |
+| Total evaluation cost | $0.0052 |
 | Fallback model usage | 0 |
 
 The full results are available in `results/eval_results.csv`, and example summaries are available in `results/example_summaries.md`.
@@ -94,7 +94,7 @@ One thing that surprised me was how well the LLM performed at generating SQL que
 
 However, I realized that just because a number is correct does not mean it answers the question correctly. As seen in Q10, a number can come from an actual query result and still be the wrong answer to the question.
 
-I also noticed that the LLM sometimes made claims that went beyond what the data showed. For example, one summary suggested that gender influenced tipping behavior based on a difference in average tips. Coming from a psychology background, this stood out to me because correlation does not imply causation. My current validator cannot catch these types of errors.
+I also noticed that the LLM sometimes made claims that went beyond what the data showed. For example, in my first evaluation run, one summary suggested that gender influenced tipping behavior based on a small difference in average tips ($3.09 vs. $2.83). Coming from a psychology background, this stood out to me because correlation does not imply causation. My current validator cannot catch these types of errors.
 
 ### Limitations
 
