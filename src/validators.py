@@ -40,7 +40,10 @@ def is_supported(value, decimals, allowed):
     """True if the number matches a result after rounding (38.4% also matches 0.384)."""
     tolerance = 0.5 * 10 ** (-decimals) + 1e-9
     for a in allowed:
-        for candidate in (a, a * 100):
+        candidates = [a]
+        if abs(a) <= 1:  # only proportions can be written as percentages
+            candidates.append(a * 100)
+        for candidate in candidates:
             if abs(candidate - value) <= tolerance:
                 return True
     return False

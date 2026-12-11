@@ -14,6 +14,20 @@ The main idea was to let the LLM generate queries and explain the results, but m
 
 **Architecture:** CSV File → Data Profiling → SQL Generation → DuckDB Execution → Summary Generation → Numerical Validation → Final Summary
 
+```mermaid
+flowchart TD
+    A[CSV file] --> B[LLM writes SQL]
+    B --> C[Safety check and run in DuckDB]
+    C -- error --> B
+    C --> D[LLM writes summary]
+    D --> E{Numbers in results?}
+    E -- no, retry --> D
+    E -- yes --> F[Final summary]
+    E -- still no after 3 tries --> G[Flag for review]
+```
+
+The harness handles structured outputs, retries, budget, fallback, and logging for every LLM call.
+
 1. The CSV file is loaded into DuckDB, and information about the dataset is provided to the LLM.
 2. The user can ask a question, or the LLM can generate three questions on its own.
 3. The LLM generates a SQL query for each question.
@@ -42,14 +56,14 @@ I also used Python to validate numbers instead of relying on another LLM. The va
 - **SQL instead of Python:** I chose SQL because it was easier to control what the LLM could execute. The limitation is that my current implementation does not support advanced statistical methods like regression or hypothesis testing.
 - **Numerical validation:** I used code instead of an LLM to make the validation more consistent. However, this can also reject correctly calculated numbers if they are not directly present in the query results.
 - **Safety:** I used both SQL validation and DuckDB's security settings. I considered Docker but wanted to keep the project simple and easy to set up.
-- **Summary length:** I limited the summary to three findings to reduce cognitive load, even though some useful information might be left out.
+- **Summary length:** I limited the summary to three findings to avoid overwhelming the reader with too much information, even though some useful information might be left out.
 - **Model selection:** I chose GPT-OSS-20B because it is fast, inexpensive, and I was already familiar with Groq from my previous assignments.
 
 ## 5. Evaluation
 
 I evaluated the system using 20 questions across three publicly available datasets: Titanic, Tips, and Penguins. The questions covered descriptive statistics, filtering, counts, group comparisons, missing values, percentages, and correlations.
 
-I independently calculated the expected answers using SQL and compared them with the system's results.
+I calculated the expected answers myself using SQL and compared them with the system's results.
 
 ### Results
 
@@ -58,7 +72,9 @@ I independently calculated the expected answers using SQL and compared them with
 | Successful SQL execution | 20/20 (100%) |
 | Successful execution on first attempt | 20/20 (100%) |
 | Correct analytical answers | 19/20 (95%) |
-| Correct numerical summaries | 19/20 (95%) |
+| Summaries containing the expected answer | 19/20 (95%) |
+| Summaries passing numerical validation | 19/20 (95%) |
+| Summaries passing both checks | 18/20 (90%) |
 | Unsupported numbers caught | 1 |
 | Average time per question | 6.4 seconds |
 | Total evaluation cost | $0.0051 |
@@ -76,7 +92,7 @@ The full results are available in `results/eval_results.csv`, and example summar
 
 One thing that surprised me was how well the LLM performed at generating SQL queries. All 20 queries ran successfully on the first attempt, and I did not have to use the fallback model.
 
-However, I realized that numerical correctness does not always mean analytical correctness. As seen in Q10, a number can come from an actual query result and still be the wrong answer to the question.
+However, I realized that just because a number is correct does not mean it answers the question correctly. As seen in Q10, a number can come from an actual query result and still be the wrong answer to the question.
 
 I also noticed that the LLM sometimes made claims that went beyond what the data showed. For example, one summary suggested that gender influenced tipping behavior based on a difference in average tips. Coming from a psychology background, this stood out to me because correlation does not imply causation. My current validator cannot catch these types of errors.
 
@@ -96,9 +112,11 @@ I also noticed that the LLM sometimes made claims that went beyond what the data
 
 ## 7. Conclusion
 
+Through this project, I was able to apply several concepts we learned throughout the course, including prompting, structured outputs, harness engineering, LLM evaluation, and responsible AI. I used different prompts for question generation, SQL generation, and summarization. I also implemented safety checks and validation to make the system more reliable. This project helped me understand how these concepts work together when building an application using an LLM.
+
 Before taking this course, I thought building an LLM application was mostly about writing a good prompt. While working on this project, I realized how important the systems we build around the LLM are.
 
-Even though the model performed well overall, there were still errors that it could not identify or correct on its own. My biggest takeaway from this project is that instead of expecting LLMs to always be correct, we should focus on building systems that can catch their mistakes and handle them appropriately.
+Even though the model performed well overall, there were still errors that it could not identify or correct on its own. One thing I learned from this project is that instead of expecting LLMs to always be correct, we should focus on building systems that can catch their mistakes and handle them appropriately.
 
 ---
 

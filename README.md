@@ -20,6 +20,8 @@ I tested it on 20 questions across the Titanic, Tips, and Penguins datasets. All
 
 ## How to run
 
+I used Python 3.10 or newer.
+
 ```bash
 pip install -r requirements.txt
 cp .env.example .env      # add your Groq API key
@@ -28,6 +30,12 @@ python src/analyst.py data/tips.csv "Which day has the highest average tip?"
 python src/evaluate.py    # runs the 20 test questions
 pytest -q                 # tests, no API key needed
 ```
+
+There are two ways to use it. If you only give it a CSV, it picks 3 questions on its own. If you also give it a question, it answers just that one. Either way, it prints a short summary with the SQL it used, and saves every step to a JSON file in `traces/`. `evaluate.py` saves its results in `results/`.
+
+## Data
+
+The Titanic, Tips, and Penguins datasets are public datasets from the [seaborn-data](https://github.com/mwaskom/seaborn-data) repository.
 
 ## Files
 

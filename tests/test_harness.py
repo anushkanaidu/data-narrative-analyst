@@ -81,6 +81,11 @@ def test_grounding_catches_made_up_numbers():
     assert ungrounded_numbers("Sunday tips average $4.10.", results) == ["$4.10"]
 
 
+def test_grounding_does_not_turn_dollars_into_percentages():
+    results = [[{"avg_tip": 3.0}]]
+    assert ungrounded_numbers("The average tip is $300.", results) == ["$300"]
+
+
 def test_grounding_accepts_rounding_and_percentages():
     results = [[{"survival_rate": 0.3838}]]
     assert ungrounded_numbers("About 38% survived (38.4%).", results) == []
@@ -142,3 +147,19 @@ def test_unverifiable_summary_is_flagged_for_human_review(monkeypatch):
     assert report["checks"]["grounded"] is False
     assert "Needs human review" in report["summary"]["caveats"][-1]
 
+
+def test_fallback_model_gets_used_after_three_failures(monkeypatch):
+    monkeypatch.setattr("harness.time.sleep", lambda s: None)
+    fail = RuntimeError("API down")
+    llm = FakeLLM(sql_replies=[fail, fail, fail, sql(GOOD_SQL)], summary_replies=[summary("$3.26")])
+    report = analyze(TIPS, "Which day has the highest average tip?", llm=llm, save_trace=False)
+    assert report["answers"][0]["ok"]
+    assert llm.models[3] == FALLBACK_MODEL and report["circuit_open"]
+
+
+def test_failed_calls_count_toward_budget():
+    b = Budget(max_calls=2)
+    b.add("openai/gpt-oss-20b", 0, 0)
+    b.add("openai/gpt-oss-20b", 0, 0)
+    with pytest.raises(BudgetExceeded):
+        b.check()

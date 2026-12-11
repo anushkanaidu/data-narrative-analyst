@@ -25,7 +25,7 @@ PRICE_PER_M = {
 MAX_RETRIES = 3            # tries per LLM call
 BASE_DELAY = 1.0           # seconds, doubled after each failed try
 MAX_LLM_CALLS = 25         # call limit per run
-MAX_TOKENS_PER_RUN = 60_000
+MAX_TOKENS_PER_RUN = 60_000  # checked before each call, so one call can go slightly over
 FAILURES_TO_OPEN = 3       # failures in a row before switching models
 
 TRACES_DIR = Path(__file__).parent.parent / "traces"
@@ -164,16 +164,19 @@ class LLMClient:
 class Harness:
     """Wraps every LLM call with the budget, retries, schema check, fallback, and trace."""
 
-    def __init__(self, llm, tracer, budget=None, breaker=None, sleep=time.sleep):
+    def __init__(self, llm, tracer, budget=None, breaker=None, sleep=None):
         self.llm, self.tracer = llm, tracer
         self.budget = budget or Budget()
         self.breaker = breaker or CircuitBreaker()
-        self.sleep = sleep
+        self.sleep = sleep or time.sleep
 
     def call_json(self, step, system, user, schema: type[BaseModel]):
         """Call the LLM and return a reply that matches the schema, retrying on errors."""
         last_error = None
-        for attempt in range(1, MAX_RETRIES + 1):
+        tries_left = MAX_RETRIES
+        attempt = 0
+        while tries_left > 0:
+            attempt += 1
             self.budget.check()
             model = self.breaker.model()
             prompt = user if last_error is None else (
@@ -181,9 +184,11 @@ class Harness:
                 f"Return only valid JSON that matches the schema."
             )
             start = time.perf_counter()
+            counted = False
             try:
                 text, p_tok, c_tok = self.llm.complete(model, system, prompt)
                 self.budget.add(model, p_tok, c_tok)
+                counted = True
                 result = schema.model_validate_json(text)
                 self.breaker.record(True)
                 self.tracer.log(step, attempt=attempt, model=model, ok=True,
@@ -196,9 +201,15 @@ class Harness:
                 last_error = str(e).splitlines()[0][:300]
             except Exception as e:  # API errors and rate limits
                 last_error = f"{type(e).__name__}: {e}"[:300]
+            if not counted:
+                self.budget.add(model, 0, 0)  # failed calls still count toward the call limit
+            tries_left -= 1
             self.breaker.record(False)
             self.tracer.log(step, attempt=attempt, model=model, ok=False, error=last_error)
-            if attempt < MAX_RETRIES:
+            # if the backup model just took over, give it at least one try
+            if model == PRIMARY_MODEL and self.breaker.open:
+                tries_left = max(tries_left, 1)
+            if tries_left > 0:
                 self.sleep(BASE_DELAY * 2 ** (attempt - 1) + random.uniform(0, 0.5))
-        raise RuntimeError(f"{step} failed after {MAX_RETRIES} attempts: {last_error}")
+        raise RuntimeError(f"{step} failed after {attempt} attempts: {last_error}")
 
