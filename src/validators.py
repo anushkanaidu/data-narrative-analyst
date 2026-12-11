@@ -11,7 +11,6 @@ NUMBER_RE = re.compile(r"(?<![\w.])-?\$?\d[\d,]*(?:\.\d+)?%?")
 # 1. Grounding
 
 def extract_numbers(text):
-    """Find every number in the text."""
     found = []
     for m in NUMBER_RE.finditer(text or ""):
         raw = m.group(0)
@@ -26,7 +25,6 @@ def extract_numbers(text):
 
 
 def numbers_in_results(results):
-    """Collect every number from the query results."""
     values = set()
     for rows in results:
         for row in rows:
@@ -76,7 +74,6 @@ def sanity_warnings(rows):
 # 3. Readability
 
 def sentences(text):
-    """Split text into sentences."""
     return [s for s in re.split(r"(?<=[.!?])\s+", (text or "").strip()) if s]
 
 

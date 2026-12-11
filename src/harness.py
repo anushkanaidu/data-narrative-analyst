@@ -42,12 +42,10 @@ class Tracer:
         self.t0 = time.perf_counter()
 
     def log(self, step, **details):
-        """Add one step to the trace."""
         details = {k: _jsonable(v) for k, v in details.items()}
         self.data["steps"].append({"step": step, "t": round(time.perf_counter() - self.t0, 3), **details})
 
     def save(self, folder=None):
-        """Write the trace to a JSON file."""
         folder = Path(folder or TRACES_DIR)
         folder.mkdir(exist_ok=True)
         path = folder / f"{self.run_id}.json"
@@ -56,7 +54,6 @@ class Tracer:
 
 
 def _jsonable(v):
-    """Make a value safe to save as JSON."""
     try:
         json.dumps(v)
         return v
@@ -67,12 +64,10 @@ def _jsonable(v):
 # Budget
 
 class BudgetExceeded(Exception):
-    """Raised when a run uses too many calls or tokens."""
+    pass
 
 
 class Budget:
-    """Counts LLM calls, tokens, and cost for one run."""
-
     def __init__(self, max_calls=MAX_LLM_CALLS, max_tokens=MAX_TOKENS_PER_RUN):
         self.max_calls, self.max_tokens = max_calls, max_tokens
         self.calls = self.prompt_tokens = self.completion_tokens = 0
@@ -145,7 +140,7 @@ def check_sql(sql, allowed_tables, columns=()):
 # Structure and retries
 
 class LLMClient:
-    """Calls Groq; tests swap this for a fake."""
+    # tests swap this out for a fake
 
     def __init__(self):
         from groq import Groq

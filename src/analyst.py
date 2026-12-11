@@ -115,7 +115,6 @@ def load_dataset(csv_path):
 
 
 def columns(con):
-    """Column names of the table."""
     return [r[0] for r in con.execute(f"DESCRIBE {TABLE}").fetchall()]
 
 
@@ -132,7 +131,6 @@ def run_sql(con, sql, timeout=QUERY_TIMEOUT_S, max_rows=MAX_RESULT_ROWS):
 
 
 def _clean(v):
-    """Turn DuckDB values into plain Python values."""
     if isinstance(v, float) and math.isnan(v):
         return None
     if isinstance(v, (int, float, str, bool)) or v is None:
@@ -277,7 +275,6 @@ def analyze(csv_path, question=None, llm=None, save_trace=True):
 
 
 def to_markdown(report):
-    """Format the report as a short summary."""
     lines = [f"# Executive summary - {Path(report['dataset']).name}", ""]
     s = report.get("summary")
     if not s:

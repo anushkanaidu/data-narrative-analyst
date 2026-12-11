@@ -27,7 +27,6 @@ def value_matches(expected, values, rel_tol=0.005, abs_tol=0.01):
 
 
 def label_matches(labels, rows):
-    """True if the expected group name is in the results."""
     if not labels:
         return True
     cells = {str(v).strip().lower() for row in rows for v in row.values()}
@@ -84,7 +83,6 @@ def run_questions():
 
 
 def summarize_results(df):
-    """Average the results overall and by question type."""
     def block(d, name):
         return {
             "group": name, "n": len(d),
