@@ -1,6 +1,6 @@
 # Data-to-Narrative Analyst
 
-ARIN 5530 Final Project, Anushka Naidu, Seattle University (MS in Data Science)
+Generative AI Final Project, Anushka Naidu, Seattle University (MS in Data Science)
 
 This is an LLM analyst that takes a CSV file and writes a short summary of what the data shows. It writes its own SQL, runs it, and only reports numbers that it can match to the query results.
 
@@ -16,26 +16,23 @@ The code around the LLM handles retries, a call and token budget, SQL safety che
 
 ## Results
 
-I tested it on 20 questions across the Titanic, Tips, and Penguins datasets. All 20 queries ran on the first try and 19 of 20 answers were correct. It took about 6 seconds per question, and the whole test cost about half a cent. The one wrong answer used the wrong formula for a percentage. More details are in [REPORT.md](REPORT.md).
+I tested it on 20 questions across the Titanic, Tips, and Penguins datasets. All 20 queries ran on the first try and 19 of 20 answers were correct. It took about 6 seconds per question, and the whole test cost about half a cent. The one wrong answer used the wrong formula for a percentage. More details are in [docs/REPORT.md](docs/REPORT.md).
 
 ## How to run
 
 ```bash
 pip install -r requirements.txt
 cp .env.example .env      # add your Groq API key
-python analyst.py data/tips.csv
-python analyst.py data/tips.csv "Which day has the highest average tip?"
-python evaluate.py        # runs the 20 test questions
+python src/analyst.py data/tips.csv
+python src/analyst.py data/tips.csv "Which day has the highest average tip?"
+python src/evaluate.py    # runs the 20 test questions
 pytest -q                 # tests, no API key needed
 ```
 
 ## Files
 
-- `analyst.py` - main code
-- `harness.py` - retries, budget, safety, backup model, logging
-- `validators.py` - number checks
-- `evaluate.py` - runs the test questions
+- `src/` - the code: `analyst.py` (main code), `harness.py` (retries, budget, safety, backup model, logging), `validators.py` (number checks), `evaluate.py` (runs the test questions)
 - `data/` - the three datasets
 - `tests/` - test questions and unit tests
 - `results/` - my evaluation results
-- `REPORT.md` - design, evaluation, and reflection
+- `docs/REPORT.md` - design, evaluation, and reflection

@@ -1,6 +1,6 @@
 # Data-to-Narrative Analyst - Report
 
-ARIN 5530 Final Project, Anushka Naidu, Fall 2026
+Generative AI Final Project, Anushka Naidu, Fall 2026
 
 ## 1. Overview
 
@@ -38,7 +38,7 @@ I built the harness around the six parts from the Week 6 lecture:
 - **Fallback:** after 3 failures in a row, it switches to the backup model.
 - **Observability:** every call, query, result, and check is saved to a trace file.
 
-The number checks in `validators.py` don't use an LLM, so they give the same answer every time. They also warn about empty results and groups with fewer than 10 rows, and flag sentences over 25 words.
+The number checks in `src/validators.py` don't use an LLM, so they give the same answer every time. They also warn about empty results and groups with fewer than 10 rows, and flag sentences over 25 words.
 
 ## 4. Design decisions and trade-offs
 

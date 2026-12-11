@@ -1,6 +1,6 @@
 """Run the 20 test questions, then an autonomous run on each dataset (needs GROQ_API_KEY).
 
-Run:  python evaluate.py
+Run:  python src/evaluate.py
 """
 import time
 from pathlib import Path
@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 from analyst import analyze, to_markdown
 from validators import extract_numbers, numbers_in_results
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).parent.parent
 RESULTS = ROOT / "results"
 DATA = ROOT / "data"
 PAUSE_S = 2  # pause between questions to stay under Groq rate limits

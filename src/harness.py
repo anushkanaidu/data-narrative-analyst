@@ -28,7 +28,7 @@ MAX_LLM_CALLS = 25         # call limit per run
 MAX_TOKENS_PER_RUN = 60_000
 FAILURES_TO_OPEN = 3       # failures in a row before switching models
 
-TRACES_DIR = Path(__file__).parent / "traces"
+TRACES_DIR = Path(__file__).parent.parent / "traces"
 
 
 # Observability

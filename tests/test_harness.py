@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
 from analyst import analyze, load_dataset, run_sql
 from harness import Budget, BudgetExceeded, CircuitBreaker, FALLBACK_MODEL, check_sql

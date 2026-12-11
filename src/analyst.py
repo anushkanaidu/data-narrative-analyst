@@ -2,8 +2,8 @@
 
 Steps: profile the data, plan questions, write SQL, run it, check results, summarize, check numbers, save a trace.
 
-Run:  python analyst.py data/tips.csv
-      python analyst.py data/tips.csv "Which day has the highest average tip?"
+Run:  python src/analyst.py data/tips.csv
+      python src/analyst.py data/tips.csv "Which day has the highest average tip?"
 """
 import json
 import math
