@@ -1,84 +1,41 @@
 # Data-to-Narrative Analyst
 
-**ARIN 5530 Final Project · Anushka Naidu · Seattle University, MS in Data Science**
+ARIN 5530 Final Project, Anushka Naidu, Seattle University (MS in Data Science)
 
-An LLM analyst that turns a CSV into a short executive summary. It writes its own SQL, runs it in a sandbox, checks the results, and **only reports numbers that it can verify**.
+This is an LLM analyst that takes a CSV file and writes a short summary of what the data shows. It writes its own SQL, runs it, and only reports numbers that it can match to the query results.
 
-## Why
+## Why I built this
 
-LLMs often make up numbers in summaries. In this project the LLM writes the queries and the words, but every number in the summary has to come from a real query result. Every step is saved so anyone can re-run it.
+LLMs are good at writing summaries, but they often make up numbers or get them slightly wrong. I wanted to build something where the LLM writes the queries and the words, but every number comes from the data.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[CSV] --> B[Profile data]
-    B --> C[LLM writes SQL]
-    C --> D{Safety check}
-    D -- blocked --> C
-    D --> E[Run in DuckDB sandbox]
-    E -- error --> C
-    E --> F[LLM writes summary]
-    F --> G{Numbers match results?}
-    G -- no --> F
-    G -- yes --> H[Executive summary]
-    C & E & F -.-> T[(Replayable trace)]
-```
+You give it a CSV and a question, or let it pick 3 questions on its own. The LLM writes a SQL query, the query runs in a read-only DuckDB sandbox, and the LLM writes a short summary from the results. Then plain Python code checks that every number in the summary is in the results. If a number isn't there, the LLM has to rewrite the summary, and if it still can't, the summary is flagged for review. Every step is saved to a trace file.
 
-**Harness features (Week 6):**
-
-| Feature | What it does |
-|---|---|
-| Structure | Every LLM reply is validated with a Pydantic schema |
-| Retries | Exponential backoff; errors are sent back to the LLM to fix |
-| Budget | Max 25 LLM calls and 60k tokens per run |
-| Safety | Only read-only `SELECT` queries; DuckDB has no file or network access |
-| Fallback | Switches to a backup model after 3 failures in a row |
-| Observability | Every step is saved to a JSON trace that `replay.py` can re-run |
+The code around the LLM handles retries, a call and token budget, SQL safety checks, a backup model, and logging.
 
 ## Results
 
-> TODO: fill in after running `python evaluate.py`
-
-| Measure (20 questions) | Result |
-|---|---:|
-| Queries that ran | _/20 |
-| Correct answers | _/20 |
-| Made-up numbers (before → after guardrail) | _ → _ |
-| Average time per question | _ s |
-| Total cost | $_ |
+I tested it on 20 questions across the Titanic, Tips, and Penguins datasets. All 20 queries ran on the first try and 19 of 20 answers were correct. It took about 6 seconds per question, and the whole test cost about half a cent. The one wrong answer used the wrong formula for a percentage. More details are in [REPORT.md](REPORT.md).
 
 ## How to run
 
 ```bash
 pip install -r requirements.txt
-cp .env.example .env        # add your GROQ_API_KEY
-```
-
-```bash
-python analyst.py data/tips.csv                     # analyst picks its own questions
+cp .env.example .env      # add your Groq API key
+python analyst.py data/tips.csv
 python analyst.py data/tips.csv "Which day has the highest average tip?"
-python replay.py traces/<run_id>.json               # re-run a saved trace
-python evaluate.py                                  # run the 20-question evaluation
-streamlit run app.py                                # web app
-pytest -q                                           # tests (no API key needed)
+python evaluate.py        # runs the 20 test questions
+pytest -q                 # tests, no API key needed
 ```
 
 ## Files
 
-| File | Purpose |
-|---|---|
-| `analyst.py` | Main pipeline |
-| `harness.py` | Retries, budget, safety, fallback, logging |
-| `validators.py` | Number and data checks |
-| `replay.py` | Re-runs a saved trace |
-| `evaluate.py` | Evaluation |
-| `app.py` | Streamlit app |
-| `data/` | Titanic, Tips, Penguins datasets |
-| `tests/` | Test questions and unit tests |
-| `DETAILS.md` | Design decisions, trade-offs, and full evaluation |
-| `REFLECTION.md` | Reflection |
-
-## Tech
-
-Python · Groq (`gpt-oss-20b`) · DuckDB · Pydantic · Streamlit
+- `analyst.py` - main code
+- `harness.py` - retries, budget, safety, backup model, logging
+- `validators.py` - number checks
+- `evaluate.py` - runs the test questions
+- `data/` - the three datasets
+- `tests/` - test questions and unit tests
+- `results/` - my evaluation results
+- `REPORT.md` - design, evaluation, and reflection

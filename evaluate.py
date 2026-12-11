@@ -1,23 +1,7 @@
-"""Evaluate the Data-to-Narrative Analyst.
+"""Run the 20 test questions, then an autonomous run on each dataset (needs GROQ_API_KEY).
 
-Part 1 - Question accuracy (needs GROQ_API_KEY):
-    Runs all 20 questions in tests/questions.csv. The expected answers were computed
-    with the reference SQL in the same file, so they are exact. For each question I record:
-      - exec_ok          : did the analyst produce a query that ran?
-      - answer_correct   : does the query result contain the expected value (and label)?
-      - summary_correct  : does the final summary state the expected value?
-      - first_draft_ungrounded / final_ungrounded : unsupported numbers before vs. after
-        the grounding guardrail (the first draft is what you would get with no guardrail)
-      - sql_attempts, llm_calls, latency, tokens, estimated cost
-
-Part 2 - Autonomous demo (needs GROQ_API_KEY):
-    Runs the analyst with no question on each dataset and saves the executive summaries.
-
-Run:  python evaluate.py            (both parts)
-      python evaluate.py --no-demo  (part 1 only)
-      python evaluate.py --limit 5  (first 5 questions, for a quick check)
+Run:  python evaluate.py
 """
-import argparse
 import time
 from pathlib import Path
 
@@ -30,11 +14,11 @@ from validators import extract_numbers, numbers_in_results
 ROOT = Path(__file__).parent
 RESULTS = ROOT / "results"
 DATA = ROOT / "data"
-PAUSE_S = 2  # stay under Groq's free-tier rate limits
+PAUSE_S = 2  # pause between questions to stay under Groq rate limits
 
 
 def value_matches(expected, values, rel_tol=0.005, abs_tol=0.01):
-    """Expected value found among `values` (also accepts proportion <-> percentage)."""
+    """True if the expected value is in the results (as a number or percentage)."""
     for v in values:
         for candidate in (v, v * 100, v / 100):
             if abs(candidate - expected) <= max(abs_tol, rel_tol * abs(expected)):
@@ -43,6 +27,7 @@ def value_matches(expected, values, rel_tol=0.005, abs_tol=0.01):
 
 
 def label_matches(labels, rows):
+    """True if the expected group name is in the results."""
     if not labels:
         return True
     cells = {str(v).strip().lower() for row in rows for v in row.values()}
@@ -50,7 +35,7 @@ def label_matches(labels, rows):
 
 
 def summary_states(expected, summary):
-    """The summary mentions the expected value, allowing for normal rounding."""
+    """True if the summary states the expected value, allowing for rounding."""
     if not summary:
         return False
     text = " ".join([summary["headline"]] + [" ".join(f.values()) for f in summary["findings"]])
@@ -61,10 +46,9 @@ def summary_states(expected, summary):
     return False
 
 
-def run_questions(limit=None):
+def run_questions():
+    """Ask each test question and record the results."""
     questions = pd.read_csv(ROOT / "tests" / "questions.csv", keep_default_na=False)
-    if limit:
-        questions = questions.head(limit)
     rows = []
     for _, q in questions.iterrows():
         start = time.perf_counter()
@@ -100,6 +84,7 @@ def run_questions(limit=None):
 
 
 def summarize_results(df):
+    """Average the results overall and by question type."""
     def block(d, name):
         return {
             "group": name, "n": len(d),
@@ -118,6 +103,7 @@ def summarize_results(df):
 
 
 def run_demo():
+    """Let the analyst pick its own questions on each dataset."""
     parts = []
     for csv in sorted(DATA.glob("*.csv")):
         print(f"Autonomous run on {csv.name} ...")
@@ -128,17 +114,11 @@ def run_demo():
 
 if __name__ == "__main__":
     load_dotenv()
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--limit", type=int)
-    parser.add_argument("--no-demo", action="store_true")
-    args = parser.parse_args()
-
     RESULTS.mkdir(exist_ok=True)
-    results = run_questions(args.limit)
+    results = run_questions()
     results.to_csv(RESULTS / "eval_results.csv", index=False)
     summary = summarize_results(results)
     summary.to_csv(RESULTS / "eval_summary.csv", index=False)
     print("\n" + summary.to_string(index=False))
-    if not args.no_demo:
-        run_demo()
+    run_demo()
     print(f"\nSaved results to {RESULTS}/")

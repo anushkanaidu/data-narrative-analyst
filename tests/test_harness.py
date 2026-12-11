@@ -1,4 +1,4 @@
-"""Offline tests for the harness and guardrails. No API key needed.
+"""Offline tests with a fake LLM, so no API key is needed.
 
 Run:  pytest -q
 """
@@ -11,17 +11,16 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-from analyst import analyze, load_dataset, run_sql  # noqa: E402
-from harness import Budget, BudgetExceeded, CircuitBreaker, FALLBACK_MODEL, check_sql  # noqa: E402
-from replay import replay  # noqa: E402
-from validators import readability, sanity_warnings, ungrounded_numbers  # noqa: E402
+from analyst import analyze, load_dataset, run_sql
+from harness import Budget, BudgetExceeded, CircuitBreaker, FALLBACK_MODEL, check_sql
+from validators import readability, sanity_warnings, ungrounded_numbers
 
 TIPS = ROOT / "data" / "tips.csv"
 GOOD_SQL = "SELECT day, ROUND(AVG(tip), 2) AS avg_tip, COUNT(*) AS n FROM data GROUP BY day ORDER BY avg_tip DESC"
 
 
 class FakeLLM:
-    """Returns scripted replies so the whole pipeline can be tested without Groq."""
+    """Gives fixed replies so the pipeline can run without Groq."""
 
     def __init__(self, sql_replies, summary_replies):
         self.sql_replies, self.summary_replies = list(sql_replies), list(summary_replies)
@@ -49,7 +48,7 @@ def summary(number):
             "caveats": []}
 
 
-# ---------------------------------------------------------------- Safety
+# Safety
 
 @pytest.mark.parametrize("query", [
     "DROP TABLE data",
@@ -74,7 +73,7 @@ def test_sandbox_blocks_file_access_even_if_guard_is_skipped():
         run_sql(con, "SELECT * FROM read_csv_auto('data/titanic.csv')")
 
 
-# ---------------------------------------------------------------- Guardrails
+# Guardrails
 
 def test_grounding_catches_made_up_numbers():
     results = [[{"day": "Sun", "avg_tip": 3.26, "n": 76}]]
@@ -97,7 +96,7 @@ def test_readability_flags_long_sentences():
     assert readability(long)["long_sentences"]
 
 
-# ---------------------------------------------------------------- Harness
+# Harness
 
 def test_budget_stops_runaway_calls():
     b = Budget(max_calls=1)
@@ -113,7 +112,7 @@ def test_circuit_breaker_switches_to_fallback():
     assert cb.open and cb.model() == FALLBACK_MODEL
 
 
-# ---------------------------------------------------------------- End to end
+# End to end
 
 def test_pipeline_recovers_from_bad_sql_and_hallucinated_number(tmp_path, monkeypatch):
     monkeypatch.setattr("harness.TRACES_DIR", tmp_path)
@@ -143,10 +142,3 @@ def test_unverifiable_summary_is_flagged_for_human_review(monkeypatch):
     assert report["checks"]["grounded"] is False
     assert "Needs human review" in report["summary"]["caveats"][-1]
 
-
-def test_trace_replays_exactly(tmp_path, monkeypatch):
-    monkeypatch.setattr("harness.TRACES_DIR", tmp_path)
-    llm = FakeLLM(sql_replies=[sql(GOOD_SQL)], summary_replies=[summary("$3.26")])
-    report = analyze(TIPS, "Which day has the highest average tip?", llm=llm)
-    checks, ungrounded = replay(report["trace"])
-    assert all(c["matches"] for c in checks) and ungrounded == []

@@ -1,14 +1,6 @@
-"""Data-to-Narrative Analyst: CSV -> questions -> SQL -> checked results -> executive summary.
+"""Data-to-Narrative Analyst: turns a CSV into a short summary with checked numbers.
 
-Pipeline:
-    1. Profile   - describe the dataset with plain DuckDB queries (no LLM)
-    2. Plan      - the LLM picks 3 questions worth asking (skipped if the user asks one)
-    3. Write SQL - the LLM writes one DuckDB SELECT query per question
-    4. Execute   - the query runs in a locked-down DuckDB sandbox; errors go back to the LLM
-    5. Validate  - deterministic sanity checks on every result
-    6. Summarize - the LLM writes a short summary from the results only
-    7. Ground    - every number in the summary must match a result, or it is rewritten
-    8. Trace     - every step is saved to traces/<run_id>.json for replay
+Steps: profile the data, plan questions, write SQL, run it, check results, summarize, check numbers, save a trace.
 
 Run:  python analyst.py data/tips.csv
       python analyst.py data/tips.csv "Which day has the highest average tip?"
@@ -28,13 +20,13 @@ from harness import BudgetExceeded, Harness, LLMClient, Tracer, check_sql
 from validators import readability, sanity_warnings, ungrounded_numbers
 
 TABLE = "data"
-MAX_SQL_ATTEMPTS = 3       # fix-and-retry loop for each question
-MAX_SUMMARY_ATTEMPTS = 3   # rewrite loop when the summary has ungrounded numbers
+MAX_SQL_ATTEMPTS = 3       # tries per question
+MAX_SUMMARY_ATTEMPTS = 3   # tries to get a fully checked summary
 QUERY_TIMEOUT_S = 10
 MAX_RESULT_ROWS = 50
 
 
-# --------------------------------------------------------------- Output schemas
+# Shapes the LLM replies must follow
 
 class Plan(BaseModel):
     questions: List[str] = Field(min_length=1, max_length=5)
@@ -64,7 +56,7 @@ class Summary(BaseModel):
         return " ".join(parts)
 
 
-# --------------------------------------------------------------------- Prompts
+# Prompts
 
 SYSTEM = "You are a careful data analyst. You always reply with a single JSON object and nothing else."
 
@@ -111,14 +103,10 @@ Rules:
 Return JSON: {{"headline": "...", "findings": [{{"finding": "...", "number": "...", "so_what": "..."}}], "caveats": ["..."]}}"""
 
 
-# --------------------------------------------------------------------- Sandbox
+# Sandbox
 
 def load_dataset(csv_path):
-    """Load the CSV into an in-memory DuckDB, then lock the database down.
-
-    After loading, external access (files, network) is disabled and the configuration
-    is locked, so LLM-written SQL can only read the one table.
-    """
+    """Load the CSV into DuckDB, then turn off file and network access."""
     con = duckdb.connect(":memory:")
     con.execute(f"CREATE TABLE {TABLE} AS SELECT * FROM read_csv_auto(?)", [str(csv_path)])
     con.execute("SET enable_external_access = false")
@@ -127,11 +115,12 @@ def load_dataset(csv_path):
 
 
 def columns(con):
+    """Column names of the table."""
     return [r[0] for r in con.execute(f"DESCRIBE {TABLE}").fetchall()]
 
 
 def run_sql(con, sql, timeout=QUERY_TIMEOUT_S, max_rows=MAX_RESULT_ROWS):
-    """Run a query with a timeout and a row cap. Returns a list of row dicts."""
+    """Run a query with a time limit and a row limit."""
     timer = threading.Timer(timeout, con.interrupt)
     timer.start()
     try:
@@ -143,20 +132,21 @@ def run_sql(con, sql, timeout=QUERY_TIMEOUT_S, max_rows=MAX_RESULT_ROWS):
 
 
 def _clean(v):
+    """Turn DuckDB values into plain Python values."""
     if isinstance(v, float) and math.isnan(v):
         return None
     if isinstance(v, (int, float, str, bool)) or v is None:
         return v
     try:
-        return float(v)  # Decimal and similar types
+        return float(v)
     except (TypeError, ValueError):
         return str(v)
 
 
-# --------------------------------------------------------------------- Profile
+# Profile
 
 def profile_dataset(con):
-    """A short, deterministic description of the table for the prompts."""
+    """Describe each column for the prompts, without the LLM."""
     n_rows = con.execute(f"SELECT COUNT(*) FROM {TABLE}").fetchone()[0]
     lines = [f"Rows: {n_rows}", "Columns:"]
     for name, dtype, *_ in con.execute(f"DESCRIBE {TABLE}").fetchall():
@@ -175,10 +165,10 @@ def profile_dataset(con):
     return "\n".join(lines)
 
 
-# --------------------------------------------------------------------- Steps
+# Steps
 
 def answer_question(con, harness, tracer, profile, question):
-    """Text-to-SQL with a fix-and-retry loop. Every failure reason goes back to the LLM."""
+    """Write and run SQL for one question, sending any error back to the LLM to fix."""
     cols = columns(con)
     feedback = ""
     for attempt in range(1, MAX_SQL_ATTEMPTS + 1):
@@ -214,7 +204,7 @@ def answer_question(con, harness, tracer, profile, question):
 
 
 def summarize(harness, tracer, answers):
-    """Write the summary, then rewrite it until every number is grounded in the results."""
+    """Write the summary and rewrite it until every number matches a result."""
     good = [a for a in answers if a["ok"]]
     results = [a["rows"] for a in good]
     payload = json.dumps([{"question": a["question"], "rows": a["rows"]} for a in good], indent=1)
@@ -230,8 +220,7 @@ def summarize(harness, tracer, answers):
             first_draft_ungrounded = len(bad)
         read = readability(summary.as_text())
         tracer.log("grounding_check", attempt=attempt, ungrounded=bad, readability=read)
-        # Grounding is a hard rule. Readability is a soft rule: it triggers a rewrite,
-        # but a grounded summary is accepted on the last attempt even if a sentence is long.
+        # Numbers must match; long sentences are allowed on the last try.
         if not bad and (not read["long_sentences"] or attempt == MAX_SUMMARY_ATTEMPTS):
             return summary, {"grounded": True, "first_draft_ungrounded": first_draft_ungrounded,
                              "final_ungrounded": 0, "summary_attempts": attempt, "readability": read}
@@ -242,17 +231,17 @@ def summarize(harness, tracer, answers):
         if read["long_sentences"]:
             feedback += f"\nThese sentences are too long, shorten them: {read['long_sentences']}\n"
 
-    # Human-in-the-loop: still ungrounded after all attempts -> flag for review, don't hide it.
+    # Still not checked after all tries, so flag it for a person to review.
     summary.caveats = (summary.caveats + [f"Needs human review: these numbers could not be verified: {bad}"])[-3:]
     return summary, {"grounded": False, "first_draft_ungrounded": first_draft_ungrounded,
                      "final_ungrounded": len(bad), "summary_attempts": MAX_SUMMARY_ATTEMPTS,
                      "readability": read}
 
 
-# --------------------------------------------------------------------- Run
+# Run
 
 def analyze(csv_path, question=None, llm=None, save_trace=True):
-    """Run the full pipeline. If `question` is None, the analyst plans its own questions."""
+    """Run everything; with no question, the analyst picks its own."""
     tracer = Tracer(csv_path, mode="question" if question else "autonomous")
     harness = Harness(llm or LLMClient(), tracer)
     con = load_dataset(csv_path)
@@ -288,7 +277,7 @@ def analyze(csv_path, question=None, llm=None, save_trace=True):
 
 
 def to_markdown(report):
-    """Render the report as a short executive summary."""
+    """Format the report as a short summary."""
     lines = [f"# Executive summary - {Path(report['dataset']).name}", ""]
     s = report.get("summary")
     if not s:

@@ -1,22 +1,17 @@
-"""Deterministic guardrails. None of these checks use an LLM.
-
-1. Number grounding - every number in the summary must come from a query result.
-2. Result sanity    - empty results, all-NULL results, and very small groups.
-3. Readability      - keeps the executive summary short and easy to read.
-"""
+"""Checks written in plain code, with no LLM: number grounding, result sanity, and readability."""
 import math
 import re
 
-MIN_GROUP_SIZE = 10        # groups smaller than this get a small-sample warning
-MAX_SENTENCE_WORDS = 25    # cognitive-load limit for one sentence
+MIN_GROUP_SIZE = 10        # smaller groups get a small-sample warning
+MAX_SENTENCE_WORDS = 25    # longest sentence allowed, to keep it easy to read
 
 NUMBER_RE = re.compile(r"(?<![\w.])-?\$?\d[\d,]*(?:\.\d+)?%?")
 
 
-# ---------------------------------------------------------------- 1. Grounding
+# 1. Grounding
 
 def extract_numbers(text):
-    """Return the numbers written in a piece of text as (written_text, value, decimals)."""
+    """Find every number in the text."""
     found = []
     for m in NUMBER_RE.finditer(text or ""):
         raw = m.group(0)
@@ -31,7 +26,7 @@ def extract_numbers(text):
 
 
 def numbers_in_results(results):
-    """All numeric cell values from a list of query results (each a list of row dicts)."""
+    """Collect every number from the query results."""
     values = set()
     for rows in results:
         for row in rows:
@@ -44,8 +39,7 @@ def numbers_in_results(results):
 
 
 def is_supported(value, decimals, allowed):
-    """True if `value` (as written, with `decimals` places) matches an allowed number
-    after rounding. A percentage like 38.4 also matches a stored proportion 0.384."""
+    """True if the number matches a result after rounding (38.4% also matches 0.384)."""
     tolerance = 0.5 * 10 ** (-decimals) + 1e-9
     for a in allowed:
         for candidate in (a, a * 100):
@@ -55,21 +49,17 @@ def is_supported(value, decimals, allowed):
 
 
 def ungrounded_numbers(summary_text, results, extra_allowed_text=""):
-    """Numbers in the summary that do not appear in any query result.
-
-    Numbers in `extra_allowed_text` (the user's question) are also allowed,
-    so repeating "class 3" from the question is not flagged.
-    """
+    """Return numbers in the summary that are not in the results or the question."""
     allowed = numbers_in_results(results)
     allowed |= {v for _, v, _ in extract_numbers(extra_allowed_text)}
     return [raw for raw, value, dec in extract_numbers(summary_text)
             if not is_supported(value, dec, allowed)]
 
 
-# ------------------------------------------------------------- 2. Sanity checks
+# 2. Sanity checks
 
 def sanity_warnings(rows):
-    """Deterministic checks on one query result. Returns a list of warning strings."""
+    """Warn about empty results, all-NULL results, and small groups."""
     if not rows:
         return ["empty result"]
     warnings = []
@@ -83,14 +73,15 @@ def sanity_warnings(rows):
     return warnings
 
 
-# --------------------------------------------------------------- 3. Readability
+# 3. Readability
 
 def sentences(text):
+    """Split text into sentences."""
     return [s for s in re.split(r"(?<=[.!?])\s+", (text or "").strip()) if s]
 
 
 def readability(text):
-    """Average and maximum words per sentence, plus any sentences that are too long."""
+    """Count words per sentence and list sentences that are too long."""
     sents = sentences(text)
     if not sents:
         return {"avg_words": 0, "max_words": 0, "long_sentences": []}

@@ -1,0 +1,8 @@
+group,n,exec_success_rate,answer_accuracy,summary_accuracy,avg_sql_attempts,ungrounded_first_draft_total,ungrounded_final_total,avg_latency_s,avg_tokens,total_cost_usd
+overall,20,1.0,0.95,0.95,1.0,1,1,6.41,1529,0.0051
+type=count,3,1.0,1.0,1.0,1.0,0,0,5.06,1240,0.0006
+type=derived,2,1.0,0.5,0.5,1.0,0,0,9.96,1504,0.0006
+type=filter,6,1.0,1.0,1.0,1.0,1,1,7.02,1778,0.0019
+type=group,3,1.0,1.0,1.0,1.0,0,0,10.0,1963,0.0011
+type=nulls,2,1.0,1.0,1.0,1.0,0,0,5.44,1110,0.0003
+type=simple,4,1.0,1.0,1.0,1.0,0,0,2.53,1268,0.0008
